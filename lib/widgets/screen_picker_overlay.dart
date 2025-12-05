@@ -1,169 +1,124 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
+import '../services/native_color_service.dart';
 
-class ScreenPickerOverlay extends StatefulWidget {
-  final Uint8List imageBytes;
-  final VoidCallback onCancel;
-  final Function(Color) onColorSelected;
-
-  const ScreenPickerOverlay({
-    super.key,
-    required this.imageBytes,
-    required this.onCancel,
-    required this.onColorSelected,
-  });
+class ScreenPickerPage extends StatefulWidget {
+  const ScreenPickerPage({super.key});
 
   @override
-  State<ScreenPickerOverlay> createState() => _ScreenPickerOverlayState();
+  State<ScreenPickerPage> createState() => _ScreenPickerPageState();
 }
 
-class _ScreenPickerOverlayState extends State<ScreenPickerOverlay> {
-  Offset? _cursorPosition;
-  Color? _hoverColor;
-  img.Image? _decodedImage;
-  final GlobalKey _imageKey = GlobalKey();
+class _ScreenPickerPageState extends State<ScreenPickerPage> {
+  Timer? _timer;
+  Color _currentColor = Colors.black;
+  Offset _cursorPosition = Offset.zero;
+  final NativeColorService _nativeService = NativeColorService();
 
   @override
   void initState() {
     super.initState();
-    _decodeImage();
-  }
-
-  Future<void> _decodeImage() async {
-    final decoded = img.decodeImage(widget.imageBytes);
-    if (decoded != null) {
+    // Poll for cursor position and color
+    _timer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
       setState(() {
-        _decodedImage = decoded;
+        _cursorPosition = _nativeService.getCursorPosition();
+        _currentColor = _nativeService.getPixelColorAtCursor();
       });
-    }
+    });
   }
 
-  Color _getColorAt(Offset position, Size widgetSize) {
-    if (_decodedImage == null) return Colors.black;
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
-    // Map widget coordinates to image coordinates
-    // Assuming BoxFit.contain or BoxFit.fill.
-    // Since we are full screen and screenshot is full screen, it should match 1:1 if we use BoxFit.fill or if aspect ratio matches.
-
-    // However, screen scaling (DPI) might affect this.
-    // For simplicity, we assume the screenshot matches the logical size or we need to handle scaling.
-    // screen_capturer usually returns the physical pixel image.
-    // Flutter works in logical pixels.
-
-    // Let's try to map relative position.
-    final double xRatio = position.dx / widgetSize.width;
-    final double yRatio = position.dy / widgetSize.height;
-
-    final int x = (xRatio * _decodedImage!.width).round().clamp(
-      0,
-      _decodedImage!.width - 1,
-    );
-    final int y = (yRatio * _decodedImage!.height).round().clamp(
-      0,
-      _decodedImage!.height - 1,
-    );
-
-    final pixel = _decodedImage!.getPixel(x, y);
-    return Color.fromARGB(
-      pixel.a.toInt(),
-      pixel.r.toInt(),
-      pixel.g.toInt(),
-      pixel.b.toInt(),
-    );
+  void _handlePointerDown(PointerDownEvent event) {
+    if (event.buttons == kSecondaryButton) {
+      // Right click -> Cancel
+      Navigator.of(context).pop(null);
+    } else if (event.buttons == kPrimaryButton) {
+      // Left click -> Pick
+      Navigator.of(context).pop(_currentColor);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final double dpr = MediaQuery.of(context).devicePixelRatio;
+
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: MouseRegion(
-              cursor: SystemMouseCursors.none,
-              onHover: (event) {
-                setState(() {
-                  _cursorPosition = event.position;
-                  if (_decodedImage != null) {
-                    final RenderBox? box =
-                        _imageKey.currentContext?.findRenderObject()
-                            as RenderBox?;
-                    if (box != null) {
-                      _hoverColor = _getColorAt(event.position, box.size);
-                    }
-                  }
-                });
-              },
-              child: GestureDetector(
-                onTap: () {
-                  if (_hoverColor != null) {
-                    widget.onColorSelected(_hoverColor!);
-                  }
-                },
-                child: Image.memory(
-                  widget.imageBytes,
-                  key: _imageKey,
-                  fit: BoxFit.fill, // Force fill to match screen
-                  width: double.infinity,
-                  height: double.infinity,
-                ),
-              ),
-            ),
-          ),
-          if (_cursorPosition != null && _hoverColor != null)
+      backgroundColor: Colors.transparent,
+      body: Listener(
+        onPointerDown: _handlePointerDown,
+        behavior: HitTestBehavior.translucent, // Catch all clicks
+        child: Stack(
+          children: [
+            // Full screen transparent container to ensure we catch events everywhere
+            Container(color: Colors.transparent),
+
+            // Magnifier / Info Widget
             Positioned(
-              left: _cursorPosition!.dx - 50,
-              top: _cursorPosition!.dy - 50,
+              left: (_cursorPosition.dx / dpr) + 15, // Offset in logical pixels
+              top: (_cursorPosition.dy / dpr) + 15,
               child: IgnorePointer(
                 child: Container(
-                  width: 100,
-                  height: 100,
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    color: Colors.black.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.5),
-                        blurRadius: 5,
+                        color: Colors.black.withValues(alpha: 0.2),
+                        blurRadius: 8,
                       ),
                     ],
                   ),
-                  child: ClipOval(
-                    child: Stack(
-                      children: [
-                        // Magnifier content would go here (zoomed image)
-                        // For now, just show the color
-                        Container(color: _hoverColor),
-                        Center(
-                          child: Container(
-                            width: 4,
-                            height: 4,
-                            decoration: BoxDecoration(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: _currentColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '#${_currentColor.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+                            style: const TextStyle(
                               color: Colors.white,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.black,
-                                width: 0.5,
-                              ),
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'monospace',
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                          Text(
+                            'RGB: ${(_currentColor.r * 255).round()}, ${(_currentColor.g * 255).round()}, ${(_currentColor.b * 255).round()}',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          Positioned(
-            top: 20,
-            right: 20,
-            child: IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
-              onPressed: widget.onCancel,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -32,67 +32,120 @@ class PaletteDetailScreen extends StatelessWidget {
               ),
             ],
           ),
-          body: GridView.builder(
+          body: ListView.builder(
             padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              childAspectRatio: 1,
-            ),
             itemCount: palette.colors.length + 1,
             itemBuilder: (context, index) {
               if (index == palette.colors.length) {
-                return InkWell(
-                  onTap: () async {
-                    final color = await ScreenPickerService().pickColor(
-                      context,
-                    );
-                    if (color != null) {
-                      List<Color> newColors = palette.colors
-                          .map((c) => Color(c))
-                          .toList();
-                      newColors.add(color);
-                      provider.updatePalette(
-                        palette.id,
-                        palette.name,
-                        newColors,
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16.0),
+                  child: MenuAnchor(
+                    builder: (context, controller, child) {
+                      return ElevatedButton.icon(
+                        onPressed: () {
+                          if (controller.isOpen) {
+                            controller.close();
+                          } else {
+                            controller.open();
+                          }
+                        },
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add Color'),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 50),
+                        ),
                       );
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.add, size: 32),
+                    },
+                    menuChildren: [
+                      MenuItemButton(
+                        leadingIcon: const Icon(Icons.colorize),
+                        child: const Text('Pick from Screen'),
+                        onPressed: () async {
+                          final color = await ScreenPickerService().pickColor(
+                            context,
+                          );
+                          if (color != null) {
+                            List<Color> newColors = palette.colors
+                                .map((c) => Color(c))
+                                .toList();
+                            newColors.add(color);
+                            provider.updatePalette(
+                              palette.id,
+                              palette.name,
+                              newColors,
+                            );
+                          }
+                        },
+                      ),
+                      MenuItemButton(
+                        leadingIcon: const Icon(Icons.paste),
+                        child: const Text('Paste Color Code'),
+                        onPressed: () =>
+                            _showPasteColorDialog(context, provider, palette),
+                      ),
+                    ],
                   ),
                 );
               }
 
               final color = Color(palette.colors[index]);
-              return InkWell(
-                onTap: () => _showColorDetails(context, color),
-                onLongPress: () {
-                  List<Color> newColors = palette.colors
-                      .map((c) => Color(c))
-                      .toList();
-                  newColors.removeAt(index);
-                  provider.updatePalette(palette.id, palette.name, newColors);
-                },
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
-                        blurRadius: 4,
+              final hexCode = '#${color.hex.toUpperCase()}';
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.grey.withValues(alpha: 0.2),
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    hexCode,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'RGB: ${(color.r * 255).round()}, ${(color.g * 255).round()}, ${(color.b * 255).round()}',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.copy),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: hexCode));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Copied $hexCode')),
+                          );
+                        },
+                        tooltip: 'Copy Hex',
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () {
+                          List<Color> newColors = palette.colors
+                              .map((c) => Color(c))
+                              .toList();
+                          newColors.removeAt(index);
+                          provider.updatePalette(
+                            palette.id,
+                            palette.name,
+                            newColors,
+                          );
+                        },
+                        tooltip: 'Remove Color',
                       ),
                     ],
                   ),
+                  onTap: () => _showColorDetails(context, color),
                 ),
               );
             },
@@ -163,16 +216,104 @@ class PaletteDetailScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            _buildColorRow(context, 'HEX', '#${color.hex}'),
+            _buildColorRow(context, 'HEX', '#${color.hex.toUpperCase()}'),
             _buildColorRow(
               context,
               'RGB',
-              '${color.red}, ${color.green}, ${color.blue}',
+              '${(color.r * 255).round()}, ${(color.g * 255).round()}, ${(color.b * 255).round()}',
             ),
           ],
         ),
       ),
     );
+  }
+
+  void _showPasteColorDialog(
+    BuildContext context,
+    PaletteProvider provider,
+    Palette palette,
+  ) {
+    final TextEditingController controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Paste Color'),
+        content: TextField(
+          controller: controller,
+          decoration: InputDecoration(
+            labelText: 'Color Code',
+            hintText: '#FF0000 or 255,0,0',
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.content_paste),
+              onPressed: () async {
+                final data = await Clipboard.getData(Clipboard.kTextPlain);
+                if (data?.text != null) {
+                  controller.text = data!.text!;
+                }
+              },
+              tooltip: 'Paste from Clipboard',
+            ),
+          ),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (controller.text.isNotEmpty) {
+                final color = _parseColor(controller.text);
+                if (color != null) {
+                  List<Color> newColors = palette.colors
+                      .map((c) => Color(c))
+                      .toList();
+                  newColors.add(color);
+                  provider.updatePalette(palette.id, palette.name, newColors);
+                  Navigator.pop(context);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Invalid color format')),
+                  );
+                }
+              }
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color? _parseColor(String input) {
+    input = input.trim();
+    if (input.startsWith('#')) {
+      input = input.substring(1);
+    }
+
+    // Try parsing as Hex
+    if (input.length == 6 || input.length == 8) {
+      if (input.length == 6) input = 'FF$input';
+      try {
+        return Color(int.parse('0x$input'));
+      } catch (_) {}
+    }
+
+    // Try parsing as RGB (r,g,b)
+    if (input.contains(',')) {
+      final parts = input.split(',');
+      if (parts.length == 3) {
+        try {
+          final r = int.parse(parts[0].trim());
+          final g = int.parse(parts[1].trim());
+          final b = int.parse(parts[2].trim());
+          return Color.fromARGB(255, r, g, b);
+        } catch (_) {}
+      }
+    }
+
+    return null;
   }
 
   Widget _buildColorRow(BuildContext context, String label, String value) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/palette_provider.dart';
 import '../services/screen_picker_service.dart';
@@ -94,15 +95,44 @@ class HomeScreen extends StatelessWidget {
   }
 
   void _createNewPalette(BuildContext context) {
-    final TextEditingController controller = TextEditingController();
+    final TextEditingController nameController = TextEditingController();
+    final TextEditingController colorController = TextEditingController();
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('New Palette'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(labelText: 'Palette Name'),
-          autofocus: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(
+                labelText: 'Palette Name',
+                hintText: 'My Awesome Palette',
+              ),
+              autofocus: true,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: colorController,
+              decoration: InputDecoration(
+                labelText: 'Paste Color (Optional)',
+                hintText: '#FF0000 or 255,0,0',
+                helperText: 'Leave empty to start with no colors',
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.content_paste),
+                  onPressed: () async {
+                    final data = await Clipboard.getData(Clipboard.kTextPlain);
+                    if (data?.text != null) {
+                      colorController.text = data!.text!;
+                    }
+                  },
+                  tooltip: 'Paste from Clipboard',
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -111,8 +141,18 @@ class HomeScreen extends StatelessWidget {
           ),
           TextButton(
             onPressed: () {
-              if (controller.text.isNotEmpty) {
-                context.read<PaletteProvider>().addPalette(controller.text, []);
+              if (nameController.text.isNotEmpty) {
+                List<Color> initialColors = [];
+                if (colorController.text.isNotEmpty) {
+                  final color = _parseColor(colorController.text);
+                  if (color != null) {
+                    initialColors.add(color);
+                  }
+                }
+                context.read<PaletteProvider>().addPalette(
+                  nameController.text,
+                  initialColors,
+                );
                 Navigator.pop(context);
               }
             },
@@ -121,6 +161,36 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Color? _parseColor(String input) {
+    input = input.trim();
+    if (input.startsWith('#')) {
+      input = input.substring(1);
+    }
+
+    // Try parsing as Hex
+    if (input.length == 6 || input.length == 8) {
+      if (input.length == 6) input = 'FF$input';
+      try {
+        return Color(int.parse('0x$input'));
+      } catch (_) {}
+    }
+
+    // Try parsing as RGB (r,g,b)
+    if (input.contains(',')) {
+      final parts = input.split(',');
+      if (parts.length == 3) {
+        try {
+          final r = int.parse(parts[0].trim());
+          final g = int.parse(parts[1].trim());
+          final b = int.parse(parts[2].trim());
+          return Color.fromARGB(255, r, g, b);
+        } catch (_) {}
+      }
+    }
+
+    return null;
   }
 
   void _showAddToPaletteDialog(BuildContext context, Color color) {

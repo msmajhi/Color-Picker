@@ -22,7 +22,7 @@ class PaletteProvider with ChangeNotifier {
     final palette = Palette(
       id: const Uuid().v4(),
       name: name,
-      colors: colors.map((c) => c.value).toList(),
+      colors: colors.map((c) => c.toARGB32()).toList(),
     );
     await _box.add(palette);
     _palettes.add(palette);
@@ -39,7 +39,7 @@ class PaletteProvider with ChangeNotifier {
   Future<void> updatePalette(String id, String name, List<Color> colors) async {
     final palette = _palettes.firstWhere((p) => p.id == id);
     palette.name = name;
-    palette.colors = colors.map((c) => c.value).toList();
+    palette.colors = colors.map((c) => c.toARGB32()).toList();
     await palette.save();
     notifyListeners();
   }

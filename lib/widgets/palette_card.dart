@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flex_color_picker/flex_color_picker.dart';
 import '../models/palette_model.dart';
 
 class PaletteCard extends StatelessWidget {
@@ -18,13 +20,14 @@ class PaletteCard extends StatelessWidget {
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(12.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -32,7 +35,9 @@ class PaletteCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       palette.name,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -41,29 +46,54 @@ class PaletteCard extends StatelessWidget {
                     onPressed: onDelete,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
+                    tooltip: 'Delete Palette',
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 40,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: palette.colors.length,
-                  itemBuilder: (context, index) {
-                    return Container(
-                      width: 40,
-                      height: 40,
-                      margin: const EdgeInsets.only(right: 4),
-                      decoration: BoxDecoration(
-                        color: Color(palette.colors[index]),
+              const SizedBox(height: 12),
+              if (palette.colors.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8.0),
+                  child: Text(
+                    'No colors added',
+                    style: TextStyle(color: Colors.grey),
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: palette.colors.map((colorValue) {
+                    final color = Color(colorValue);
+                    final hexCode = '#${color.hex.toUpperCase()}';
+                    return Tooltip(
+                      message: hexCode,
+                      child: InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: hexCode));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Copied $hexCode'),
+                              duration: const Duration(seconds: 1),
+                            ),
+                          );
+                        },
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.grey.withOpacity(0.2)),
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: Colors.grey.withValues(alpha: 0.2),
+                            ),
+                          ),
+                        ),
                       ),
                     );
-                  },
+                  }).toList(),
                 ),
-              ),
             ],
           ),
         ),
